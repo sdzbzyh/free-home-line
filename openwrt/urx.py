@@ -26,6 +26,7 @@ CONFIG = os.path.join(CONF_DIR, "config.json")
 STATE = os.path.join(CONF_DIR, "state.json")
 STATUS = os.path.join(RUN_DIR, "status.json")
 CORE_CONFIG = os.path.join(RUN_DIR, "sing-box.json")
+CORE_LOG = os.path.join(RUN_DIR, "sing-box.log")
 TAG = "urx-openwrt"  # description of the proxies we create; only these are removed
 
 DEFAULTS = {
@@ -191,8 +192,11 @@ class Core:
         self.stop()
         self.current = (upstream, serve)
         write_json(CORE_CONFIG, core_config(self.cfg, upstream, serve))
-        self.proc = subprocess.Popen([self.cfg["singbox"], "run", "-c", CORE_CONFIG])
-        for _ in range(100):
+        # Kept in a file so a startup failure can be reported with its reason.
+        with open(CORE_LOG, "wb") as out:
+            self.proc = subprocess.Popen([self.cfg["singbox"], "run", "-c", CORE_CONFIG],
+                                         stdout=out, stderr=subprocess.STDOUT)
+        for _ in range(300):
             if self.proc.poll() is not None:
                 break
             try:
@@ -200,8 +204,12 @@ class Core:
                 return
             except OSError:
                 time.sleep(0.1)
+        code = self.proc.poll()
         self.stop()
-        raise RuntimeError("sing-box did not start (port in use or bad config)")
+        with open(CORE_LOG, errors="replace") as f:
+            detail = f.read()[-600:].strip()
+        state = "no answer after 30s" if code is None else f"exit code {code}"
+        raise RuntimeError(f"sing-box did not start ({state}): {detail or 'no output'}")
 
     def ensure_alive(self):
         if self.current and (self.proc is None or self.proc.poll() is not None):
@@ -377,7 +385,11 @@ class Daemon:
     def run(self):
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
         try:
-            self.core.apply(None, serve=False)
+            try:
+                self.core.apply(None, serve=False)
+            except (RuntimeError, OSError) as e:
+                self.publish(f"error: {e}", up=False)
+                sys.exit(1)
             started = False
             while True:
                 try:
