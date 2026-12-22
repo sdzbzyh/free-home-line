@@ -25,14 +25,14 @@ SINGBOX=/opt/open-box/bin/sing-box
 [ -x "$SINGBOX" ] || SINGBOX="$(command -v sing-box || true)"
 [ -n "$SINGBOX" ] || die "找不到 sing-box（应在 /opt/open-box/bin/sing-box）"
 
-need_python() { ! python3 -c 'import ssl, json, urllib.request' 2>/dev/null; }
+need_python() { ! python3 -c 'import ssl, json, urllib.request; "a".encode("idna")' 2>/dev/null; }
 pkg() {
 	if command -v apk >/dev/null; then apk add "$@"; else opkg install "$@"; fi
 }
 if need_python; then
 	echo "安装 Python ..."
 	if command -v apk >/dev/null; then apk update; else opkg update; fi
-	pkg ca-bundle python3-light python3-urllib python3-openssl || true
+	pkg ca-bundle python3-light python3-urllib python3-openssl python3-codecs || true
 	need_python && pkg python3
 	need_python && die "Python 安装失败，请检查软件源和剩余空间"
 fi

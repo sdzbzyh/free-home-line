@@ -419,6 +419,12 @@ def main():
         return
     if cmd not in ("run", "link", "release", "check-config"):
         sys.exit(__doc__)
+    try:
+        "localhost".encode("idna")  # needed by every socket call
+    except LookupError:
+        message = "error: Python lacks the idna codec, install python3-codecs"
+        write_json(STATUS, {"message": message, "up": False, "time": int(time.time())})
+        sys.exit(message)
     cfg = load_config()
     if cmd == "link":
         print(ss_link(cfg))
